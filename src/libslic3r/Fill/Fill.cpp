@@ -182,6 +182,35 @@ std::vector<SurfaceFill> group_fills(const Layer &layer)
 		                fill_type_monotonic(region_config.top_fill_pattern) ? ipMonotonic : ipRectilinear;
 		        } else if (params.density <= 0)
 		            continue;
+		        else {
+		            // Increase infill density for layers below top surfaces.
+		            // Check for stTop or stInternalSolid above, so the dense layers
+		            // start below the full top solid shell (accounting for top_solid_layers).
+		            int dense_layers = region_config.infill_dense_layers_before_top.value;
+		            if (dense_layers > 0) {
+		                float dense_density = float(region_config.infill_dense_layers_before_top_density.value);
+		                if (dense_density > params.density) {
+		                    const PrintObject *object = layer.object();
+		                    auto              layers = object->layers();
+		                    int current_layer_idx = int(layer.id()) - int(object->get_layer(0)->id());
+		                    bool has_top_above = false;
+		                    for (int i = 1; i <= dense_layers && current_layer_idx + i < int(layers.size()); ++ i) {
+		                        const Layer *above = layers[current_layer_idx + i];
+		                        for (const LayerRegion *above_region : above->regions()) {
+		                            for (const Surface &above_surface : above_region->fill_surfaces())
+		                                if (above_surface.is_top() || above_surface.surface_type == stInternalSolid) {
+		                                    has_top_above = true;
+		                                    break;
+		                                }
+		                            if (has_top_above) break;
+		                        }
+		                        if (has_top_above) break;
+		                    }
+		                    if (has_top_above)
+		                        params.density = dense_density;
+		                }
+		            }
+		        }
 
 		        if (is_bridge) {
 		            params.extrusion_role = ExtrusionRole::BridgeInfill;

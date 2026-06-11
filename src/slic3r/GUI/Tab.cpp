@@ -1528,6 +1528,8 @@ void TabPrint::build()
 
         optgroup = page->new_optgroup(L("Advanced"));
         optgroup->append_single_option_line("solid_infill_every_layers", category_path + "solid-infill-every-x-layers");
+        optgroup->append_single_option_line("infill_dense_layers_before_top", category_path + "dense-infill-layers-before-top");
+        optgroup->append_single_option_line("infill_dense_layers_before_top_density", category_path + "dense-infill-density-before-top");
         optgroup->append_single_option_line("fill_angle", category_path + "fill-angle");
         optgroup->append_single_option_line("solid_infill_below_area", category_path + "solid-infill-threshold-area");
         optgroup->append_single_option_line("bridge_angle");

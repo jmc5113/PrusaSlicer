@@ -3070,6 +3070,28 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionInt(1));
 
+    def = this->add("infill_dense_layers_before_top", coInt);
+    def->label = L("Dense infill layers before top");
+    def->category = L("Infill");
+    def->tooltip = L("Number of layers below top surfaces where infill density is increased "
+                   "to better support the top surface. Set to zero to disable.");
+    def->sidetext = L("layers");
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(0));
+
+    def = this->add("infill_dense_layers_before_top_density", coPercent);
+    def->label = L("Dense infill density");
+    def->category = L("Infill");
+    def->tooltip = L("The infill density to use for the layers before a top surface. "
+                   "This should be higher than the normal infill density to provide "
+                   "better support for the top surface.");
+    def->sidetext = L("%");
+    def->min = 0;
+    def->max = 100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionPercent(40));
+
     def = this->add("solid_infill_every_layers", coInt);
     def->label = L("Solid infill every");
     def->category = L("Infill");
