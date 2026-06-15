@@ -183,33 +183,8 @@ std::vector<SurfaceFill> group_fills(const Layer &layer)
 		        } else if (params.density <= 0)
 		            continue;
 		        else {
-		            // Increase infill density for layers below top surfaces.
-		            // Check for stTop or stInternalSolid above, so the dense layers
-		            // start below the full top solid shell (accounting for top_solid_layers).
-		            int dense_layers = region_config.infill_dense_layers_before_top.value;
-		            if (dense_layers > 0) {
-		                float dense_density = float(region_config.infill_dense_layers_before_top_density.value);
-		                if (dense_density > params.density) {
-		                    const PrintObject *object = layer.object();
-		                    auto              layers = object->layers();
-		                    int current_layer_idx = int(layer.id()) - int(object->get_layer(0)->id());
-		                    bool has_top_above = false;
-		                    for (int i = 1; i <= dense_layers && current_layer_idx + i < int(layers.size()); ++ i) {
-		                        const Layer *above = layers[current_layer_idx + i];
-		                        for (const LayerRegion *above_region : above->regions()) {
-		                            for (const Surface &above_surface : above_region->fill_surfaces())
-		                                if (above_surface.is_top() || above_surface.surface_type == stInternalSolid) {
-		                                    has_top_above = true;
-		                                    break;
-		                                }
-		                            if (has_top_above) break;
-		                        }
-		                        if (has_top_above) break;
-		                    }
-		                    if (has_top_above)
-		                        params.density = dense_density;
-		                }
-		            }
+		            // Dense layers before top: handled after grouping via geometry splitting.
+		            // (see localized dense-before-top post-processing below)
 		        }
 
 		        if (is_bridge) {
@@ -385,6 +360,75 @@ std::vector<SurfaceFill> group_fills(const Layer &layer)
                     || fill.surface.surface_type == stSolidOverBridge) {
                 fill.params.pattern = ipEnsuring;
             }
+    }
+
+    // Localized dense infill before top surfaces.
+    // For each sparse internal infill region, if dense_layers_before_top is enabled,
+    // collect the top/solid surface polygons from layers above, project them down,
+    // and split the infill into a dense zone (under top surfaces) and a sparse zone (elsewhere).
+    {
+        const PrintObject *object = layer.object();
+        auto               layers = object->layers();
+        int current_layer_idx = int(layer.id()) - int(object->get_layer(0)->id());
+
+        std::vector<SurfaceFill> new_dense_fills;
+        for (SurfaceFill &fill : surface_fills) {
+            if (fill.expolygons.empty())
+                continue;
+            // Only process sparse internal infill (not solid, not bridge).
+            if (fill.surface.is_solid() || fill.params.bridge)
+                continue;
+            if (fill.region_id == size_t(-1))
+                continue;
+
+            const PrintRegionConfig &region_config = layer.regions()[fill.region_id]->region().config();
+            int dense_layers = region_config.infill_dense_layers_before_top.value;
+            if (dense_layers <= 0)
+                continue;
+            float dense_density = float(region_config.infill_dense_layers_before_top_density.value);
+            if (dense_density <= fill.params.density)
+                continue;
+
+            // Collect top/solid surface polygons from layers above.
+            Polygons top_polygons;
+            for (int i = 1; i <= dense_layers && current_layer_idx + i < int(layers.size()); ++ i) {
+                const Layer *above = layers[current_layer_idx + i];
+                for (const LayerRegion *above_region : above->regions())
+                    for (const Surface &above_surface : above_region->fill_surfaces())
+                        if (above_surface.is_top() || above_surface.surface_type == stInternalSolid)
+                            append(top_polygons, to_polygons(above_surface.expolygon));
+            }
+
+            if (top_polygons.empty())
+                continue;
+
+            // Expand the top surface projection slightly to ensure good overlap with infill.
+            // Use 3x the infill spacing as the expansion margin.
+            float expansion = float(fill.params.flow.scaled_spacing() * 3);
+            Polygons expanded_top = expand(top_polygons, expansion);
+
+            // Intersect with this fill's expolygons to get the dense zone.
+            ExPolygons dense_zone = intersection_ex(fill.expolygons, expanded_top);
+            if (dense_zone.empty())
+                continue;
+
+            // Subtract the dense zone from the fill to get the sparse zone.
+            ExPolygons sparse_zone = diff_ex(fill.expolygons, expanded_top);
+
+            // Create a new SurfaceFill for the dense zone with increased density.
+            SurfaceFill dense_fill(fill.params);
+            dense_fill.region_id = fill.region_id;
+            dense_fill.surface = fill.surface;
+            dense_fill.expolygons = std::move(dense_zone);
+            dense_fill.params.density = dense_density;
+            new_dense_fills.emplace_back(std::move(dense_fill));
+
+            // Update the original fill to contain only the sparse zone.
+            fill.expolygons = std::move(sparse_zone);
+        }
+
+        // Append the new dense fills.
+        append(surface_fills, std::move(new_dense_fills));
     }
 
     return surface_fills;

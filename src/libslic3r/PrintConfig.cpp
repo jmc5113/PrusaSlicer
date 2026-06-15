@@ -1643,6 +1643,17 @@ void PrintConfigDef::init_fff_params()
     });
     def->set_default_value(new ConfigOptionEnum<InfillPattern>(ipStars));
 
+    def = this->add("support_cubic_sparse_density", coPercent);
+    def->label = L("Support Cubic sparse density");
+    def->category = L("Infill");
+    def->tooltip = L("Density of the sparse infill used in non-supporting regions when "
+                   "Support Cubic fill pattern is selected. The main fill density setting "
+                   "controls the density near top surfaces that need support.");
+    def->sidetext = L("%");
+    def->min = 0;
+    def->max = 100;
+    def->set_default_value(new ConfigOptionPercent(15));
+
     def = this->add("first_layer_acceleration", coFloat);
     def->label = L("First layer");
     def->tooltip = L("This is the acceleration your printer will use for first layer. Set zero "

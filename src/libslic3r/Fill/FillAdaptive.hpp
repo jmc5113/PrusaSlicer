@@ -17,6 +17,7 @@
 
 #include <Eigen/Geometry>
 #include <memory>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -45,7 +46,9 @@ using  OctreePtr = std::unique_ptr<Octree, OctreeDeleter>;
 // 1) adaptive cubic infill
 // 2) adaptive internal support cubic infill
 // Returns zero for a particular infill type if no such infill is to be generated.
-std::pair<double, double>       adaptive_fill_line_spacing(const PrintObject &print_object);
+// The tuple returns: (adaptive_line_spacing, support_line_spacing, support_max_line_spacing).
+// support_max_line_spacing caps the coarsest octree level for Support Cubic (sparse density control).
+std::tuple<double, double, double> adaptive_fill_line_spacing(const PrintObject &print_object);
 
 // Rotation of the octree to stand on one of its corners.
 Eigen::Quaterniond              transform_to_world();
@@ -60,7 +63,9 @@ FillAdaptive::OctreePtr         build_octree(
     const std::vector<Vec3d>    &overhang_triangles, 
     coordf_t                     line_spacing, 
     // If true, octree is densified below internal overhangs only.
-    bool                         support_overhangs_only);
+    bool                         support_overhangs_only,
+    // If > 0, limits the coarsest octree level (controls minimum/sparse density).
+    coordf_t                     max_line_spacing = 0);
 
 //
 // Some of the algorithms used by class FillAdaptive were inspired by
