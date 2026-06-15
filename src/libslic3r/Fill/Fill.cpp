@@ -389,21 +389,27 @@ std::vector<SurfaceFill> group_fills(const Layer &layer)
             if (dense_density <= fill.params.density)
                 continue;
 
-            // Collect top/solid surface polygons from layers above.
+            // "dense_layers_before_top" means N dense layers below the solid fill region.
+            // The solid region is top_solid_layers thick, so the top surface (stTop) is at
+            // distance (dense_layers + top_solid_layers - 1) above the furthest dense layer.
+            // We search for is_top() only — avoids edge artifacts from stInternalSolid strips.
+            int top_solid_layers = std::max(1, (int)region_config.top_solid_layers.value);
+            int max_distance = dense_layers + top_solid_layers - 1;
+
+            // Collect top surface polygons from layers above for localization geometry.
             Polygons top_polygons;
-            for (int i = 1; i <= dense_layers && current_layer_idx + i < int(layers.size()); ++ i) {
+            for (int i = 1; i <= max_distance && current_layer_idx + i < int(layers.size()); ++ i) {
                 const Layer *above = layers[current_layer_idx + i];
                 for (const LayerRegion *above_region : above->regions())
                     for (const Surface &above_surface : above_region->fill_surfaces())
-                        if (above_surface.is_top() || above_surface.surface_type == stInternalSolid)
+                        if (above_surface.is_top())
                             append(top_polygons, to_polygons(above_surface.expolygon));
             }
 
             if (top_polygons.empty())
                 continue;
 
-            // Expand the top surface projection slightly to ensure good overlap with infill.
-            // Use 3x the infill spacing as the expansion margin.
+            // Expand the top surface projection to ensure good overlap with infill.
             float expansion = float(fill.params.flow.scaled_spacing() * 3);
             Polygons expanded_top = expand(top_polygons, expansion);
 

@@ -308,10 +308,6 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig* config)
     bool has_infill_anchors = have_infill && config->option<ConfigOptionFloatOrPercent>("infill_anchor_max")->value > 0;
     toggle_field("infill_anchor", has_infill_anchors);
 
-    // Support Cubic sparse density is only relevant when Support Cubic is selected.
-    bool has_support_cubic = have_infill && config->opt_enum<InfillPattern>("fill_pattern") == ipSupportCubic;
-    toggle_field("support_cubic_sparse_density", has_support_cubic);
-
     bool has_spiral_vase         = config->opt_bool("spiral_vase");
     bool has_top_solid_infill 	 = config->opt_int("top_solid_layers") > 0;
     bool has_bottom_solid_infill = config->opt_int("bottom_solid_layers") > 0;

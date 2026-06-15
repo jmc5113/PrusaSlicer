@@ -286,12 +286,11 @@ void OctreeDeleter::operator()(Octree *p) {
     delete p;
 }
 
-std::tuple<double, double, double> adaptive_fill_line_spacing(const PrintObject &print_object)
+std::pair<double, double> adaptive_fill_line_spacing(const PrintObject &print_object)
 {
     // Output, spacing for icAdaptiveCubic and icSupportCubic
     double  adaptive_line_spacing = 0.;
     double  support_line_spacing = 0.;
-    double  support_max_line_spacing = 0.;
 
     enum class Tristate {
         Yes,
@@ -302,7 +301,6 @@ std::tuple<double, double, double> adaptive_fill_line_spacing(const PrintObject 
         Tristate        has_adaptive_infill;
         Tristate        has_support_infill;
         double          density;
-        double          sparse_density;
         double          extrusion_width;
     };
     std::vector<RegionFillData> region_fill_data;
@@ -317,12 +315,10 @@ std::tuple<double, double, double> adaptive_fill_line_spacing(const PrintObject 
         bool                     has_adaptive_infill    = nonempty && config.fill_pattern == ipAdaptiveCubic;
         bool                     has_support_infill     = nonempty && config.fill_pattern == ipSupportCubic;
         double                   infill_extrusion_width = config.infill_extrusion_width.percent ? default_infill_extrusion_width * 0.01 * config.infill_extrusion_width : config.infill_extrusion_width;
-        double                   sparse_density        = has_support_infill ? (double)config.support_cubic_sparse_density : 0.;
         region_fill_data.push_back(RegionFillData({
             has_adaptive_infill ? Tristate::Maybe : Tristate::No,
             has_support_infill ? Tristate::Maybe : Tristate::No,
             config.fill_density,
-            sparse_density,
             infill_extrusion_width != 0. ? infill_extrusion_width : default_infill_extrusion_width
         }));
         build_octree |= has_adaptive_infill || has_support_infill;
@@ -344,7 +340,6 @@ std::tuple<double, double, double> adaptive_fill_line_spacing(const PrintObject 
         int     adaptive_cnt                    = 0;
         double  support_fill_density            = 0.;
         double  support_infill_extrusion_width  = 0.;
-        double  support_sparse_density          = 0.;
         int     support_cnt                     = 0;
 
         for (const RegionFillData &rd : region_fill_data) {
@@ -355,7 +350,6 @@ std::tuple<double, double, double> adaptive_fill_line_spacing(const PrintObject 
             } else if (rd.has_support_infill == Tristate::Yes) {
                 support_fill_density           += rd.density;
                 support_infill_extrusion_width += rd.extrusion_width;
-                support_sparse_density         += rd.sparse_density;
                 ++ support_cnt;
             }
         }
@@ -370,12 +364,9 @@ std::tuple<double, double, double> adaptive_fill_line_spacing(const PrintObject 
         };
         adaptive_line_spacing = to_line_spacing(adaptive_cnt, adaptive_fill_density, adaptive_infill_extrusion_width);
         support_line_spacing  = to_line_spacing(support_cnt, support_fill_density, support_infill_extrusion_width);
-        // Compute the max line spacing for support cubic sparse regions.
-        // If sparse density is set and is less than fill density, cap the coarsest octree level.
-        support_max_line_spacing = to_line_spacing(support_cnt, support_sparse_density, support_infill_extrusion_width);
     }
 
-    return std::make_tuple(adaptive_line_spacing, support_line_spacing, support_max_line_spacing);
+    return std::make_pair(adaptive_line_spacing, support_line_spacing);
 }
 
 // Context used by generate_infill_lines() when recursively traversing an octree in a DDA fashion
@@ -1487,17 +1478,13 @@ OctreePtr build_octree(
     // rotated to the coordinate system of the octree.
     const std::vector<Vec3d>    &overhang_triangles, 
     coordf_t                     line_spacing,
-    bool                         support_overhangs_only,
-    coordf_t                     max_line_spacing)
+    bool                         support_overhangs_only)
 {
     assert(line_spacing > 0);
     assert(! std::isnan(line_spacing));
 
     BoundingBox3Base<Vec3f>     bbox(triangle_mesh.vertices);
     double                      max_cube_edge = double(bbox.size().maxCoeff());
-    // If max_line_spacing is set, limit the coarsest octree level to cap sparse infill density.
-    if (max_line_spacing > 0. && max_line_spacing > line_spacing)
-        max_cube_edge = std::min(max_cube_edge, max_line_spacing * 2.);
     Vec3d                       cube_center      = bbox.center().cast<double>();
     std::vector<CubeProperties> cubes_properties = make_cubes_properties(max_cube_edge, line_spacing);
     auto                        octree           = OctreePtr(new Octree(cube_center, cubes_properties));
